@@ -717,7 +717,7 @@ ListView.prototype.renderEditEvent = function(event) {
         });
       if (no) {
         $.alert("Solange hier ein Dienst vorgeschlagen oder zugesagt ist, ist das Entfernen nicht erlaubt!", _("error"));
-        $(this).attr("checked",true);
+        $(this).prop("checked",true);
       }
     }
   });
@@ -927,38 +927,30 @@ ListView.prototype.getCountCols = function() {
   return r+2;
 };
 
-ListView.prototype.getAdditionalServicesToServicegroup = function (event, sg_id, bin_ich_admin) {
-  this_object=this;
-  var choseable = new Array();
-  each(masterData.service_sorted, function(k,a) {
-    if ((a.servicegroup_id==sg_id) && (
-          (masterData.auth.write)
-          || ((masterData.auth.editgroup!=null && masterData.auth.editgroup[sg_id]))
-          || (masterData.auth.leaderservice[a.id])
-          || (bin_ich_admin))) {
-      if ((masterData.auth.editgroup[sg_id]) || (this_object.isLeaderOfServiceGroup(sg_id)) || (bin_ich_admin)) {
-        var isdrin=0;
-        var isfrei=true;
-        if (event.services!=null) {
-          each(event.services, function(l,b) {
-            if ((b.service_id==a.id) && (b.valid_yn==1)) {
-              isdrin++;
-              if (b.name!=null) isfrei=false;
-            }
-          });
+ListView.prototype.getAdditionalServicesToServicegroup = function(event, sg_id, bin_ich_admin) {
+    var choseable = [];
+    var istAdmin =  masterData.auth.admin === true || bin_ich_admin === true;
+    var leaderServices = masterData.auth.leaderservice || {};
+    each(masterData.service_sorted, function(k, a) {
+        // Nur Dienste der aktuellen Dienstgruppe
+        if (a.servicegroup_id != sg_id) return;
+        var istLeiter = leaderServices[a.id] === true;
+        // Dienstleiter dürfen ausschließlich ihre eigenen Dienste bearbeiten.
+        if (!istAdmin && !istLeiter) return;
+        var isdrin = 0;
+        if (event.services != null) {
+            each(event.services, function(l, b) {
+                if (b.service_id == a.id && b.valid_yn == 1) isdrin++;
+            });
         }
-//        if ((isdrin==0) || (isfrei)) {
-          var arr = new Array();
-          arr.id=a.id;
-          arr.count=isdrin;
-          if (isdrin>0)
-            arr.checked="checked";
-          choseable.push(arr);
-//        }
-      }
-    }
-  });
-  return choseable;
+        var arr = {
+            id: a.id,
+            count: isdrin,
+            checked: isdrin > 0 ? "checked" : ""
+        };
+        choseable.push(arr);
+    });
+    return choseable;
 };
 
 function bin_ich_admin(admin) {
@@ -2345,6 +2337,7 @@ ListView.prototype.editService = function(service_id, sg_id) {
 
 ListView.prototype.renderAddServiceToServicegroup = function(event, sg_id, user_pid) {
   var rows=new Array();
+  var t = this;
   rows.push('<div id="in_edit" class="addService">');
   rows.push('<div class="checkbox"><label for="cb_enableAll"><input type="checkbox" id="cb_enableAll"/> <b>' + _("service") + '</b></label>');
   var _bin_ich_admin=bin_ich_admin(event.admin);
@@ -2386,7 +2379,6 @@ ListView.prototype.renderAddServiceToServicegroup = function(event, sg_id, user_
             k++;
           }
         });
-
         elem.html("<p><br/><b>"+_("data.are.being.stored")+"</b><br/><br/>");
 
         churchInterface.jsendWrite(obj, function(ok, json) {
@@ -2436,7 +2428,7 @@ ListView.prototype.renderAddServiceToServicegroup = function(event, sg_id, user_
       else {
         var count=t.countActiveServices(event, id);
         if (count>0) {
-          $(this).attr("checked",true);
+          $(this).prop("checked",true);
           $.alert(_("error.delete.service.has.person"), _("error"));
         }
         else

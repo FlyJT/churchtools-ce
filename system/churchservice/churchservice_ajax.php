@@ -358,19 +358,24 @@ function churchservice_addOrRemoveServiceToEvent($params) {
                     array (":service_id" => $fields["service_id"],
                            ":event_id" => $fields["event_id"]
                     ))->fetch();
-    // should not be changed or created
-    $soll = 0;  //TODO: replase ist/soll by have/need; is/shall; is/should?
-    $ist = $db->c;
-    if ((isset($params["val" . $k]) && ($params["val" . $k] == true))) {
-      if (isset($params["count" . $k])) $soll = $params["count" . $k];
-      else $soll = 1;
+
+    $soll = 0;
+    $ist = (int) $db->c;
+    $checked = filter_var($params["val" . $k] ?? false, FILTER_VALIDATE_BOOLEAN);
+    if ($checked) {
+        if (isset($params["count" . $k])) $soll = (int) $params["count" . $k];
+        else $soll = 1;
     }
 
     if ($ist != $soll) {
-      if ((!isset($auth["editservice"][$params["col". $k]])) &&
-          (!isset($auth["leaderservice"][$params["col". $k]])) &&
-          (!churchService_adminOfEvent($params["id"])))
-          return t("no.rights.to.add.or.remove.service"). ": ". $params["col" . $k];
+        $service_id = $params["col" . $k];
+        $darfBearbeiten =
+            //!empty($auth["write"]) ||
+            !empty($auth["admin"]) ||
+            !empty($auth["editservice"][$service_id]) ||
+            !empty($auth["leaderservice"][$service_id]) ||
+            churchService_adminOfEvent($params["id"]);
+        if (!$darfBearbeiten) throw new CTNoPermission("editservice", "churchservice");
 
       // If only one exists but more should be added, set counter to 1 for better looking.
       if (($ist == 1) && ($soll > 1))
