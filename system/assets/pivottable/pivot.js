@@ -337,6 +337,7 @@
   dayNamesEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   zeroPad = function(number) {
+    // JDSN von hier kommt vermutlich die führende 0 plus die Nummer.
     return ("0" + number).substr(-2, 2);
   };
 

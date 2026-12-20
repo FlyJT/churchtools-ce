@@ -1895,6 +1895,7 @@ function initCalendarView() {
       nowIndicator: true,  
       slotLabelInterval: '01:00:00',
       slotDuration: '00:30:00', // 30min Einteilung
+      // JDSN             vvvvvvvvvvvvvvvvvvvvvv
       slotLabelFormat: _("slot.label.format.time"),
       scrollTime: masterData.scrollTime, //'09:00:00'
 

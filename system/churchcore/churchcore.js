@@ -15,10 +15,12 @@ var masterData=new Object();
 function _(s) {
   var modulename="churchcore";
   res=lang[modulename][s];
+  console.trace("Treffer in _():", lang);
   if (res==null && masterData!=null && masterData.modulename!=null) {
     res=lang[masterData.modulename][s];
   }
   if (res==null)
+    // JDSN : Hier her kommen die Sternchen. Aber warum ist lang oder lang[modulename] leer???
     return "***"+s+"***";
   each(arguments, function(k,a) {
     if (k>0) res=res.replace("{"+(k-1), a).replace("}","");
