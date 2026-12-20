@@ -15,7 +15,7 @@ var masterData=new Object();
 function _(s) {
   var modulename="churchcore";
   res=lang[modulename][s];
-  console.trace("Treffer in _():", lang);
+  //console.trace("Treffer in _():", lang);
   if (res==null && masterData!=null && masterData.modulename!=null) {
     res=lang[masterData.modulename][s];
   }

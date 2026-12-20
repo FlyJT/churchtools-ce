@@ -24,11 +24,12 @@ function do_cron() {
   foreach ($modulesSorted as $key) {
     include_once (constant(strtoupper($key)) . "/$key.php");
     if (function_exists($key . "_cron") && getConf($key . "_name")) {
+      //ct_log("Cron START Modul: " . $key, 2, -1, 'cron');
       call_user_func($key . "_cron");
-    }
+      //ct_log("Cron ENDE Modul: " . $key, 2, -1, 'cron');
+      }
   }
   ct_sendPendingNotifications();
-
   ct_log("Cron-Job finished.", 2, -1, 'cron');
 }
 

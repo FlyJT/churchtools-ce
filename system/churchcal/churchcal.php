@@ -979,15 +979,17 @@ function churchcal_updateICalSource($id, $ical_import = null, $delete_from_date 
     foreach ($events as $event) {
       $data = array();
       $data["startdate"] = churchcore_icalToDate($event["DTSTART"]);
-      if (isset($event["DTEND"]))
-        $data["enddate"] = churchcore_icalToDate($event["DTEND"]);
-      //$data["bezeichnung"] = utf8_encode(getVar("SUMMARY", "", $event));
-      $data["bezeichnung"] = mb_convert_encoding(getVar("SUMMARY", "", $event), 'ISO-8859-1', 'UTF-8');
+      if (isset($event["DTEND"])) $data["enddate"] = churchcore_icalToDate($event["DTEND"]);
+      $bezeichnung =getVar("SUMMARY", "", $event);
+      if (!mb_check_encoding($bezeichnung, 'UTF-8')) $bezeichnung = mb_convert_encoding($bezeichnung, 'UTF-8', 'ISO-8859-1');
+      $data["bezeichnung"] = $bezeichnung;
       $data["category_id"] = $id;
       $data["repeat_id"] = 0;
       $data["intern_yn"] = 0;
       $data["modified_pid"] = -1;
-      $data["notizen"] = getVar("SUMMARY", "", $event) . " " . getVar("DESCRIPTION", "", $event);
+      $notizen =getVar("DESCRIPTION", "", $event);
+      if (!mb_check_encoding($notizen, 'UTF-8')) $notizen = mb_convert_encoding($notizen, 'UTF-8', 'ISO-8859-1');
+      $data["notizen"] = $notizen;
       $data["link"] = getVar("URL", "", $event);
       $data["ort"] = "";
       if ($data["startdate"]!="") {

@@ -41,7 +41,8 @@ class ICal
     public /** @type {Array} */ $cal;
 
     /* Which keyword has been added to cal at last? */
-    private /** @type {string} */ $_lastKeyWord;
+    //private /** @type {string} */ $_lastKeyWord;
+    public $last_keyword = null;
 
     /** 
      * Creates the iCal-Object
