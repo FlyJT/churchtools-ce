@@ -8,45 +8,77 @@
    ========================================================= */
 
 function renderPieChartES5(canvasId, data) {
-  var canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  var total = 0;
-  for (var i = 0; i < data.length; i++) {
-    total += data[i].data;
-  }
-
-  new Chart(canvas, {
-    type: "pie",
-    data: {
-      labels: data.map(function (d) { return d.label; }),
-      datasets: [{
-        data: data.map(function (d) { return d.data; })
-      }]
-    },
-    options: {
-      responsive: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: function (ctx) {
-              var v = ctx.raw;
-              var p = total ? ((v / total) * 100).toFixed(1) : 0;
-              return ctx.label + " (" + p + "%)";
-            }
-          }
-        }
-      }
+    var canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    var total = 0;
+    for (var i = 0; i < data.length; i++) {
+        total += Number(data[i].data) || 0;
     }
-  });
+    // Eigenes Chart.js-Plugin zur Beschriftung
+    // Keine zusätzliche Bibliothek erforderlich.
+    var pieLabels = {
+        id: "ctPieLabels",
+        afterDatasetsDraw: function(chart) {
+            var ctx = chart.ctx;
+            var meta = chart.getDatasetMeta(0);
+            if (!meta || !meta.data) return;
+            ctx.save();
+            ctx.font = "bold 12px Arial";
+            ctx.fillStyle = "#333333";
+            ctx.textBaseline = "middle";
+            for (var i = 0; i < meta.data.length; i++) {
+                var value = Number(data[i].data) || 0;
+                if (value <= 0 || total <= 0) continue;
+                var arc = meta.data[i];
+                var angle = (arc.startAngle + arc.endAngle) / 2;
+                var radius = arc.outerRadius + 12;
+                var x = arc.x + Math.cos(angle) * radius;
+                var y = arc.y + Math.sin(angle) * radius;
+                var percent = Math.round(value / total * 100);
+                var label = value + " (" + percent + "%)";
+                ctx.textAlign = Math.cos(angle) >= 0 ? "left" : "right";
+                ctx.fillText(label, x, y);
+            }
+            ctx.restore();
+        }
+    };
+    new Chart(canvas, {
+        type: "pie",
+        data: {
+            labels: data.map(function(d) {return d.label;}),
+            datasets: [{data: data.map(function(d) {return d.data;})}]
+        },
+        options: {
+            responsive: false,
+            layout: {padding: 45},
+            plugins: {legend: {display: false},
+                      tooltip: {callbacks: {label: function(ctx) {
+                                var v = ctx.raw;
+                                var p = total
+                                    ? ((v / total) * 100).toFixed(1)
+                                    : 0;
+                                return ctx.label + " (" + p + "%)";
+                                }}}
+            }
+        },
+        plugins: [pieLabels]
+    });
 }
 
 function renderLineChartES5(canvasId, datasets) {
-  var canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  new Chart(canvas, {
+    var canvas = document.getElementById(canvasId);
+    if (!canvas || canvas.tagName !== "CANVAS") {
+        return;
+    }
+    // Bereits vorhandenes Chart entfernen
+    var existingChart = Chart.getChart(canvas);
+    if (existingChart) existingChart.destroy();
+    var ctx = canvas.getContext("2d");
+    if (!ctx) {
+        console.error("Canvas-Kontext nicht verfügbar:", canvasId);
+        return;
+    }
+    new Chart(ctx, {
     type: "line",
     data: {
       datasets: datasets.map(function (ds) {
@@ -75,7 +107,8 @@ function renderLineChartES5(canvasId, datasets) {
 // Constructor
 function StatisticView() {
 //  StandardTableView.call(this);
-  PersonView.call(this);
+  CDBStandardTableView.call(this);
+  //PersonView.call(this);
   this.name="StatisticView";
 }
 
@@ -92,9 +125,60 @@ StatisticView.prototype.getNeededJSFiles = function () {
   return [];
 };
 
-//StatisticView.prototype.getNeededJSFiles = function() {
-//  return ['/assets/flot/jquery.flot.min.js', '/assets/flot/jquery.flot.pie.js'];
-//}
+/**
+ * Zentrale Übergabe eines Statistikfilters an die Personenliste.
+ *
+ * @param {StatisticView} statisticView
+ * @param {string} filterType
+ * @param {string|number|Object} filterValue
+ */
+function cdb_applyStatisticFilter(statisticView, filterType, filterValue) {
+  // Zuerst zur Personenansicht wechseln
+  churchInterface.setCurrentView(personView);
+  // Personenfilter zurücksetzen
+  personView.clearFilter();
+  
+  // Vorhandene Statistikfilter gezielt übernehmen
+  // Multiselect-Objekte nicht zwischen Views teilen.
+  var source = statisticView.filter;
+  if (source["filterMeine Gruppen"] != null) {
+      personView.filter["filterMeine Gruppen"] =
+          source["filterMeine Gruppen"];
+  }
+  // Filter nach Typ setzen
+  switch (filterType) {
+      case "status":
+          personView.makeMasterDataMultiselectFilter("Status", null, masterData.status);
+          personView.filter["filterStatus"].selected = [String(filterValue)];
+          break;
+      case "station":
+          personView.makeMasterDataMultiselectFilter("Station", null, masterData.station);
+          personView.filter["filterStation"].selected = [String(filterValue)];
+          break;
+      case "geschlecht":
+          personView.filter["filterGeschlecht"] = String(filterValue);
+          break;
+      case "familienstand":
+          personView.filter["filterFamilienstatus"] = String(filterValue);
+          break;
+      case "age":
+          personView.filter["ageFrom"] = Number(filterValue.min);
+          personView.filter["ageTo"] = Number(filterValue.max);
+          personView.filter["onlyLiving"] = true;
+          break;
+      case "year":
+          personView.filter["filterDates"] = filterValue.field;
+          personView.filter["dateAfter"] = "01.01." + filterValue.year;
+          personView.filter["dateBefore"] = "31.12." + filterValue.year;
+          break;
+      default:
+          console.warn("Unbekannter Statistikfilter:",filterType);
+          return;
+  }
+  $("#ageFrom").val(personView.filter["ageFrom"] || "");
+  $("#ageTo").val(personView.filter["ageTo"] || "");
+  personView.renderList();
+}
 
 StatisticView.prototype.renderMasterDataStatistic = function(divid, masterDatafield, id_name) {
   var t=this;
@@ -127,9 +211,7 @@ StatisticView.prototype.renderMasterDataStatistic = function(divid, masterDatafi
   });
   rows.push("<tr bgcolor=\"#e7eef4\"><td><i>"+_("sum")+"</i><td><i>"+summe+"</i><td>");
   rows.push("</table></small>");
-
   if (this.filter["showTables"]==null) rows= new Array();
-
   var name=desc.bezeichnung;
   if (masterData.fields!=null)
   each(masterData.fields, function(k,m) {
@@ -142,33 +224,12 @@ StatisticView.prototype.renderMasterDataStatistic = function(divid, masterDatafi
       });
     }
   });
-
   rows.unshift("<b>"+name+"</b>");
-
-  //if (this.filter["showCharts"]==1) {
-  //  rows.push('<div style="width:250px;height:250px;" id="'+divid+'_graph"/><div align="center" id="'+divid+'_hover"/>');
-  //}
-  if (this.filter["showCharts"] == 1) {
-    rows.push('<canvas id="'+divid+'_graph" width="250" height="250"></canvas>');
-  }
+  if (this.filter["showCharts"] == 1) rows.push('<canvas id="'+divid+'_graph" width="350" height="350"></canvas>');
+  rows.push('<hr style="border:0; border-top:5px solid #aeb8c2; margin:25px 0 15px 0;">');
   $("#"+divid).html(rows.join(""));
-
-  $("#"+divid+" a").click(function (a) {
-    if ($(this).attr("id")==divid) {
-      churchInterface.setCurrentView(personView);
-      personView.clearFilter();
-      personView.filter[divid.substr(5,99)]=$(this).attr("val");
-      each(t.filter,function(k,a) {
-        personView.filter[k]=a;
-      });
-    }
-    return false;
-  });
-
-  if (this.filter["showCharts"] == 1) {
-    renderPieChartES5(divid + "_graph", data);
-  }
-
+  if (this.filter["showCharts"] == 1) renderPieChartES5(divid + "_graph", data);
+  
 };
 
 function sortObj(theObj, idx){
@@ -200,7 +261,7 @@ StatisticView.prototype.renderYearStatistic = function(datefield, name) {
   });
   if (dataAvailable) {
     rows.push("<b>"+name+"</b>");
-    rows.push("<small><table cellpadding=\"2\"");
+    rows.push('<small><table cellpadding="2">');
     summe=0;
     each(obj,function(k,a) {
       if (a!=null) {
@@ -236,10 +297,22 @@ StatisticView.prototype.renderAgeGroups = function() {
     }
   });
   rows.push("<b>Altersgruppen</b>");
-  rows.push("<small><table cellpadding=\"2\"");
-  each(res,function(k,a) {
-    if (a!=null)
-      rows.push("<tr><td width=50%>"+k+"0-"+k+"9"+"<td>"+a+"<td>"+Math.round(a/summe*1000)/10+"%");
+  rows.push('<small><table cellpadding="2">');
+  each(res, function(k, a) {
+      if (a != null) {
+          var minAge = parseInt(k, 10) * 10;
+          var maxAge = minAge + 9;
+          rows.push(
+              '<tr>' +
+              '<td width="50%">' + minAge + '-' + maxAge + '</td>' +
+              '<td><a href="#" class="ct-age-filter" ' +
+              'data-min-age="' + minAge + '" ' +
+              'data-max-age="' + maxAge + '">' +
+              a + '</a></td>' +
+              '<td>' + Math.round(a / summe * 1000) / 10 + '%</td>' +
+              '</tr>'
+          );
+      }
   });
   rows.push("<tr><td><i>"+_("sum")+"/Mittel</i><td><i>"+summe+"</i><td><i>"+Math.round(10*summealter/summe)/10+"J.</i>");
   rows.push("</table></small>");
@@ -257,7 +330,6 @@ StatisticView.prototype.messageReceiver = function (message) {
 
 StatisticView.prototype.renderList = function() {
   var t=this;
-
   if (!personView.searchablesLoaded) {
     personView.searchablesLoaded="load data";
     cdb_loadSearch(function() {
@@ -268,7 +340,6 @@ StatisticView.prototype.renderList = function() {
     return;
   }
 
-
   t.createMultiselect("Status", f("status_id"), masterData.status);
   if (masterData.fields.f_category.fields.station_id!=null)
     t.createMultiselect("Station", f("station_id"), masterData.station);
@@ -278,23 +349,14 @@ StatisticView.prototype.renderList = function() {
   this.filter["showCharts"]=1;
 
   var rows = new Array();
-
   // Es soll mindestes Tabelle oder Charts gezeigt werden!
   if ((this.filter["showTables"]==null) && (this.filter["showCharts"]==null)) {
     this.filter["showTables"]=true;
     this.renderFilter();
   }
 
-
   // Kategorienstatistiken, hier werden nur DIVs erzeugt, die dann unten gefuellt werden.
   rows.push("<table cellpadding=\"5\"><tr><td style=\"vertical-align:top;\" valign=\"top\" width=\"30%\">");
-  rows.push('<div id="statsfilterStatus" name="status_id" arr="'+1+'"/>');
-  if (masterData.fields.f_category.fields.station_id!=null)
-    rows.push('<div id="statsfilterStation" name="station_id" arr="'+2+'"/>');
-  rows.push('<div id="statsfilterGeschlecht" name="geschlecht_no" arr="'+4+'"/>');
-  rows.push('<div id="statsfilterFamilienstatus" name="familienstand_no" arr="'+6+'"/>');
-  //rows.push('<div id="statsfilterNationalitaet" name="nationalitaet_id" arr="'+13+'"/>');
-
   if (this.getFilter("showTables")==1) {
     rows.push(this.renderAgeGroups());
 
@@ -306,8 +368,12 @@ StatisticView.prototype.renderList = function() {
     rows.push(this.renderYearStatistic("taufdatum", "Getauft"));
     rows.push(this.renderYearStatistic("hochzeitsdatum", "Hochzeit"));
   }
-
-
+  rows.push('<div id="statsfilterStatus" name="status_id" arr="'+1+'"></div>');
+  if (masterData.fields.f_category.fields.station_id!=null)
+    rows.push('<div id="statsfilterStation" name="station_id" arr="'+2+'"></div>');
+  rows.push('<div id="statsfilterGeschlecht" name="geschlecht_no" arr="'+4+'"></div>');
+  rows.push('<div id="statsfilterFamilienstatus" name="familienstand_no" arr="'+6+'"></div>');
+  //rows.push('<div id="statsfilterNationalitaet" name="nationalitaet_id" arr="'+13+'"></div>');
 
   // Gruppenstatistiken
   rows.push("<td valign=\"top\" style=\"vertical-align:top;\" width=\"70%\">");
@@ -457,35 +523,66 @@ StatisticView.prototype.renderList = function() {
     }
   });
 
-
   rows.push("</table>");
-  rows.push('<div id="yearStats" style="width:800px;height:500px;"/><div id="yearStats_hover"/><div id="yearStats_choices"/>');
-
+  rows.push('<div id="yearStats" style="width:800px;height:500px;"></div><div id="yearStats_hover"></div><div id="yearStats_choices"></div>');
 
   $("#cdb_content").html(rows.join(""));
 
+  // Personenzahlen mit vorhandener Filterlogik berechnen
+  personView.updateFilterStatus();
+  // Filterstatus in der Statistik anzeigen
+  personView.renderFilterStatus(
+      personView.filteredPersonCount,
+      personView.totalPersonCount,
+      "#ct-statistic-filter-status"
+  );
+
   $("#cdb_content div").each(function(k,a) {
-    if ($(this).attr("id").indexOf("statsfilter")==0) {
-      t.renderMasterDataStatistic($(this).attr("id"), $(this).attr("arr"), $(this).attr("name"));
-    }
+      var id = $(this).attr("id");
+      // Nur DIV-Elemente mit gültiger ID prüfen
+      if (typeof id === "string" && id.indexOf("statsfilter") === 0) {
+          t.renderMasterDataStatistic(id, $(this).attr("arr"), $(this).attr("name"));
+      }
   });
-
-  // Callback f�r renderYearStatistics
-  $("#cdb_content a").click(function (a) {
-    if ($(this).attr("id").indexOf("datefilter")==0) {
-      churchInterface.setCurrentView(personView);
-      personView.clearFilter();
-      personView.filter["filterDates"]=$(this).attr("id").substr(10,99);
-      personView.filter["dateAfter"]="01.01."+$(this).attr("val");
-      personView.filter["dateBefore"]="31.12."+$(this).attr("val");
-      // �bernahme s�mtlicher anderer Filter
-      each(t.filter,function(k,a) {
-        personView.filter[k]=a;
-      });
-    }
-    return false;
-  });
-
+  
+  // Zentrale Verarbeitung sämtlicher Statistiklinks
+  $("#cdb_content")
+    .off("click.ctStatisticFilter")
+    .on("click.ctStatisticFilter", "a", function(e) {
+        var link = $(this);
+        var id = link.attr("id") || "";
+        var value = link.attr("val");
+        var filterType = null;
+        var filterValue = null;
+        // Altersgruppen
+        if (link.hasClass("ct-age-filter")) {
+            filterType = "age";
+            filterValue = {
+                min: parseInt(link.attr("data-min-age"), 10),
+                max: parseInt(link.attr("data-max-age"), 10)
+            };
+            if (isNaN(filterValue.min) ||
+                isNaN(filterValue.max)) {
+                e.preventDefault();
+                return;
+            }
+        }
+        // Jahresstatistiken
+        else if (id.indexOf("datefilter") === 0) {
+            filterType = "year";
+            filterValue = {
+                field: id.substring(10),
+                year: value
+            };
+        }
+        else if (id === "statsfilterStatus") {filterType = "status"; filterValue = value;}
+        else if (id === "statsfilterStation") {filterType = "station"; filterValue = value;}
+        else if (id === "statsfilterGeschlecht") {filterType = "geschlecht"; filterValue = value;}
+        else if (id === "statsfilterFamilienstatus") {filterType = "familienstand"; filterValue = value;}
+        if (filterType === null) return;
+        e.preventDefault();
+        cdb_applyStatisticFilter(t, filterType, filterValue);
+    });
 
   if (this.getFilter("showCharts")==1) {
     var res=new Object();

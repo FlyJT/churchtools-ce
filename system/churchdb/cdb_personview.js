@@ -192,7 +192,14 @@ PersonView.prototype.renderListMenu = function() {
   if (!churchcore_handyformat()) $("#searchEntry").focus();
 
   this.implantStandardFilterCallbacks(this, "cdb_search");
-
+  // Allgemeine Suche mit Personenfilter synchronisieren
+  $("#searchEntry")
+      .off("input.ctPersonSearch")
+      .on("input.ctPersonSearch", function() {
+          var value = $(this).val();
+          personView.setFilter("searchEntry", value);
+          personView.renderList();
+  });
 
   $.widget( "custom.catcomplete", $.ui.autocomplete, {
     _renderMenu: function(ul, items ) {
@@ -255,12 +262,17 @@ PersonView.prototype.renderListMenu = function() {
         },10);
       }
       else {
-        // Leider mu� ich hier TimeOut setzen, denn sonst ist der Wert noch nicht in der Oberfl�che angekommen...
-        window.setTimeout(function(){
-          $("#searchEntry").trigger( "keyup" );
-          // For iOS to close the virtual keyboard
-          $("#searchEntry").blur();
-        },10);
+        var selectedValue = item.item.value;
+        window.setTimeout(function() {
+            // Ausgewählten Wert in die Filterverwaltung übernehmen
+            personView.setFilter("searchEntry", selectedValue);
+            // Personenliste aktualisieren
+            personView.renderList();
+            // Vorhandene Suchlogik ausführen
+            $("#searchEntry").trigger("keyup");
+            // Virtuelle Tastatur schließen
+            $("#searchEntry").blur();
+        }, 10);
       }
     }
   });
@@ -1699,7 +1711,7 @@ PersonView.prototype.renderFilter = function() {
   var form = new CC_Form();
   form.setHelp("ChurchDB-Filter");
   //form.setLabel();
-
+  form.addHtml('<div id="ct-filter-status-container"></div>');
   var ret=t.getMyGroupsSelector(true);
   var img="&nbsp; ";
   if (user_access("complex filter")) {
@@ -1734,7 +1746,6 @@ PersonView.prototype.renderFilter = function() {
     type:"medium",
     html:img
   });
-
   if (masterData.auth.viewalldetails) {
     form.addHtml('<div id="filterStatus"></div>');
   }
@@ -1753,17 +1764,15 @@ PersonView.prototype.renderFilter = function() {
   t.createMultiselect("Bereich", f("bereich_id"), masterData.auth.dep, true);
 
   // Setze die Werte auf die aktuellen Filter
-  each(this.filter, function(k,a) {
-    $("#"+k).val(a);
+  each(this.filter, function(k, a) {
+      var element = document.getElementById(k);
+      if (element) $(element).val(a);
   });
-
 
   // Callbacks
   this.implantStandardFilterCallbacks(this, "cdb_filter");
 
   var t=this;
-
-
 
   $("#cdb_filter a").click(function(c) {
     if ($(this).attr("id")=="atoggleViews") {
@@ -2364,6 +2373,8 @@ PersonView.prototype.checkFilter = function(a) {
     }
     if (!res) return false;
   }
+  // Nur lebende Personen berücksichtigen
+  if (filter["onlyLiving"] === true && a.gestorbendatum != null) return false;
   return true;
 };
 
@@ -5505,4 +5516,150 @@ PersonView.prototype.getMyGroupsSelector = function(withIntelligentGroups) {
     return arr;
   }
   return false;
+};
+
+PersonView.prototype.updateFilterStatus = function() {
+    var t = this;
+    var totalCount = 0;
+    var filteredCount = 0;
+    each(allPersons, function(id, person) {
+        // Nur Personen zählen, die grundsätzlich
+        // in der Personenliste angezeigt werden dürfen
+        if (!person || person.archiv_yn == 1) return;
+        if (person.id == -1 && !masterData.auth.adminpersons) return;
+        if (masterData.settings.hideStatus != null &&
+            person.status_id == masterData.settings.hideStatus) return;
+        totalCount++;
+        // Bestehende Filterlogik verwenden
+        if (t.checkFilter(person)) filteredCount++;
+    });
+    // Aktuelle Personenzahlen speichern
+    t.filteredPersonCount = filteredCount;
+    t.totalPersonCount = totalCount;
+    // Filterstatus anzeigen
+    t.renderFilterStatus(filteredCount, totalCount);
+};
+
+PersonView.prototype.renderList = function() {
+    // Bestehende Listenverarbeitung aufrufen
+    CDBStandardTableView.prototype.renderList.apply(this, arguments);
+    // Filterstatus aktualisieren
+    this.updateFilterStatus();
+};
+
+PersonView.prototype.hasActiveFilters = function() {
+    var filter = this.filter || {};
+    // Einstellungen, die keine Personenfilter sind
+    var ignoredFilters = {
+        showTables: true,
+        showCharts: true
+    };
+    for (var key in filter) {
+        if (!Object.prototype.hasOwnProperty.call(filter, key)) continue;
+
+        if (ignoredFilters[key]) continue;
+        var value = filter[key];
+        if (value == null || value === "" || value === false) continue;
+        if (value && Array.isArray(value.selected)) {
+            if (value.selected.length > 0) return true;
+            continue;
+        }
+        if (typeof value !== "object") return true;
+    }
+    return false;
+};
+
+PersonView.prototype.renderFilterStatus = function(filtered, total, target) {
+  var t = this;
+  filtered = Number(filtered) || 0;
+  total = Number(total) || 0;
+  var isFiltered = t.hasActiveFilters();
+  var html =
+      '<div class="ct-filter-status" style="' +
+          'display:flex;' +
+          'justify-content:space-between;' +
+          'align-items:center;' +
+          'gap:8px;' +
+          'margin-bottom:12px;' +
+          '">' +
+          '<span style="' +
+              'font-size:15px;' +
+              'font-weight:600;' +
+              'color:#174a75;' +
+              'line-height:22px;">' +
+              'Filter: ' +
+              '<strong>' + filtered + '</strong>' +
+              ' von ' + total + '' +
+          '</span>' +
+          (isFiltered ?
+              '<a href="#" id="ct-reset-all-filters" ' +
+                  'title="Alle Filter zurücksetzen" ' +
+                  'style="' +
+                      'color:#c62828;' +
+                      'font-size:32px;' +
+                      'font-weight:900;' +
+                      'line-height:28px;' +
+                      'text-decoration:none;' +
+                      'display:inline-block;' +
+                      'padding:0 4px;">' +
+                  '&times;' +
+              '</a>'
+              : '') +
+      '</div>';
+  target = target || "#ct-filter-status-container";
+  $(target).html(html);
+  $(document)
+      .off("click.ctResetAllFilters", "#ct-reset-all-filters")
+      .on("click.ctResetAllFilters", "#ct-reset-all-filters", function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      // 1. Gespeicherte Gruppenauswahl zurücksetzen
+      masterData.settings.selectedMyGroup = null;
+      churchInterface.jsendWrite({
+          func: "saveSetting",
+          sub: "selectedMyGroup",
+          val: "null"
+      });
+      // 2. Gespeicherte Multiselect-Filter zurücksetzen
+      ["filterStatus", "filterStation", "filterBereich"].forEach(function(key) {
+          // Gespeicherten Wert lokal zurücksetzen
+          masterData.settings[key] = "";
+          // Gespeicherten Wert dauerhaft zurücksetzen
+          churchInterface.jsendWrite({
+              func: "saveSetting",
+              sub: key,
+              val: ""
+          });
+      });
+      // 3. Aktuelle Personenfilter löschen
+      t.clearFilter();
+      // Allgemeinen Suchfilter zurücksetzen
+      delete t.filter["searchEntry"];
+      // Sichtbares Suchfeld leeren
+      $("#searchEntry").val("");
+      // 4. Sicherstellen, dass keine Gruppenauswahl vorhanden ist
+      delete t.filter["filterMeine Gruppen"];
+      // 5. Filteroberfläche neu aufbauen
+      // renderFilter() verwendet die vorhandenen createMultiselect-Aufrufe
+      t.renderFilter();
+      // 6. Multiselect-Auswahl nach Initialisierung zurücksetzen
+      ["filterStatus", "filterStation", "filterBereich"].forEach(function(key) {
+          var filter = t.filter[key];
+          if (filter && Array.isArray(filter.selected)) filter.selected = [];
+      });
+      // 7. Filteroberfläche mit den leeren Auswahlen aktualisieren
+      t.renderFilter();
+      // 8. Weitere Filter aktualisieren
+      t.renderFurtherFilter();
+      // Aktuelle Ansicht ermitteln
+      var currentView = churchInterface.getCurrentView();
+      if (currentView && currentView.name === "StatisticView") {
+          currentView.filter = t.filter;
+          currentView.renderList();
+      } else {
+          t.renderList();
+      }
+      // Filterstatus aktualisieren
+      t.updateFilterStatus();
+      });
 };
