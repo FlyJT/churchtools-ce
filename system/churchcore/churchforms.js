@@ -395,7 +395,7 @@ function form_renderImage(options) {
 
 function form_renderPersonImage(url, width) {
   if (width==null) width=180;
-  if (url==null) url="nobody.gif";
+  if (!url || (typeof url === "string" && url.trim() === "")) url = "nobody.gif";
   return '<img style="max-width:'+width+'px;max-height:'+width+'px;" src="'+settings.files_url+"/fotos/"+url+"\"/>";
 }
 

@@ -1284,9 +1284,8 @@ StandardTableView.prototype.renderPersonSelect = function(title, searchAll, resu
 
 };
 
-
 StandardTableView.prototype.renderPersonImageUrl = function(url, width) {
-  if (url==null) url="nobody.gif";
+  if (!url || (typeof url === "string" && url.trim() === "")) url = "nobody.gif";
   return '<img style="max-width:'+width+'px;max-height:'+width+'px;" src="'+masterData.files_url+"/fotos/"+url+"\"/>";
 };
 

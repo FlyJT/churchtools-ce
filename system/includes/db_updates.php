@@ -2416,7 +2416,6 @@ function run_db_updates($db_version, $install_authorized = false) {
       if ($res->c===0) db_query("insert into {cc_config} values ('site_website', 'www.website.de')");
     set_version("2.607");
 
-
   case '2.607':
     db_query("CREATE TABLE IF NOT EXISTS {cc_password_reset} (
       id int(11) NOT NULL AUTO_INCREMENT,
@@ -2430,6 +2429,12 @@ function run_db_updates($db_version, $install_authorized = false) {
       KEY token_hash (token_hash)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     set_version("2.608");
+
+  case '2.608':
+    db_query("ALTER TABLE {cr_booking} CHANGE text text VARCHAR( 255 ) NOT NULL DEFAULT ''"); // Angleichung zu cc_cal
+    db_query("ALTER TABLE {cr_booking} CHANGE location location VARCHAR( 255 ) NOT NULL DEFAULT ''"); // Angleichung zu cc_cal
+    db_query("ALTER TABLE {cr_booking} CHANGE note note VARCHAR( 255 ) NOT NULL DEFAULT ''"); // Angleichung zu cc_cal
+    set_version("2.609");
 
   } //end switch
 
